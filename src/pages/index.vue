@@ -4,7 +4,9 @@ import { toast } from 'vue-sonner'
 import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Clock, FolderOpen, Pencil, Check, X } from 'lucide-vue-next'
 import { dailySummaryService } from '@/services/daily-summary.service'
 import { timeLogService } from '@/services/time-log.service'
+import { usePermissions } from '@/composables/usePermissions'
 import type { DailySummary } from '@/types/daily-summary.types'
+import { Permission } from '@/types/auth.types'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 
@@ -14,6 +16,9 @@ const selectedDate = ref(formatDate(new Date()))
 const expandedTasks = ref<Set<string>>(new Set())
 const editingSessionId = ref<string | null>(null)
 const editingDescription = ref('')
+const { hasPermission } = usePermissions()
+
+const canViewDailySummary = computed(() => hasPermission(Permission.DAILY_SUMMARY_READ))
 
 const isToday = computed(() => selectedDate.value === formatDate(new Date()))
 
@@ -115,7 +120,9 @@ async function fetchSummary() {
 }
 
 watch(selectedDate, fetchSummary)
-onMounted(fetchSummary)
+onMounted(() => {
+  if (canViewDailySummary.value) fetchSummary()
+})
 </script>
 
 <template>
@@ -124,7 +131,7 @@ onMounted(fetchSummary)
     <div class="flex items-center justify-between">
       <div>
         <h1 class="text-lg font-semibold">Dashboard</h1>
-        <div v-if="dailySummary" class="flex items-center gap-3 text-sm text-muted-foreground">
+        <div v-if="canViewDailySummary && dailySummary" class="flex items-center gap-3 text-sm text-muted-foreground">
           <span class="flex items-center gap-1.5">
             <Clock class="size-3.5" />
             {{ dailySummary.totalHours.toFixed(1) }} hrs
@@ -135,7 +142,7 @@ onMounted(fetchSummary)
           </span>
         </div>
       </div>
-      <div class="flex items-center gap-1.5">
+      <div v-if="canViewDailySummary" class="flex items-center gap-1.5">
         <Button variant="outline" size="icon-sm" @click="navigateDay(-1)">
           <ChevronLeft />
         </Button>
@@ -148,8 +155,21 @@ onMounted(fetchSummary)
       </div>
     </div>
 
+    <!-- Admin landing -->
+    <div v-if="!canViewDailySummary" class="flex flex-col items-center gap-3 py-10">
+      <p class="text-sm text-muted-foreground">Welcome, Admin.</p>
+      <div class="flex gap-2">
+        <router-link v-if="hasPermission(Permission.USER_MANAGE)" to="/users">
+          <Button variant="outline" size="sm">Manage Users</Button>
+        </router-link>
+        <router-link v-if="hasPermission(Permission.PROJECT_READ)" to="/projects">
+          <Button variant="outline" size="sm">View Projects</Button>
+        </router-link>
+      </div>
+    </div>
+
     <!-- Loading -->
-    <div v-if="isLoading" class="flex justify-center py-10">
+    <div v-else-if="isLoading" class="flex justify-center py-10">
       <p class="text-sm text-muted-foreground">Loading...</p>
     </div>
 

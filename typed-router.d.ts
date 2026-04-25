@@ -79,6 +79,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/users': RouteRecordInfo<
+      '/users',
+      '/users',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
   }
 
   /**
@@ -131,6 +138,12 @@ declare module 'vue-router/auto-routes' {
     'src/pages/timer-overlay.vue': {
       routes:
         | '/timer-overlay'
+      views:
+        | never
+    }
+    'src/pages/users.vue': {
+      routes:
+        | '/users'
       views:
         | never
     }

@@ -4,6 +4,8 @@ import { toast } from 'vue-sonner'
 import { Pause, Play, Square, Loader2 } from 'lucide-vue-next'
 import { useTimer } from '@/composables/useTimer'
 import { useTimerOverlay, type TimerEventPayload } from '@/composables/useTimerOverlay'
+import { usePermissions } from '@/composables/usePermissions'
+import { Permission } from '@/types/auth.types'
 import { Button } from '@/components/ui/button'
 import SessionReflectionDialog from '@/components/SessionReflectionDialog.vue'
 import type { ActiveTimeLog } from '@/types/time-log.types'
@@ -21,6 +23,7 @@ const {
 } = useTimer()
 
 const { openOverlay, closeOverlay, emitTimerEvent, onTimerEvent } = useTimerOverlay()
+const { hasPermission } = usePermissions()
 
 const isPausingOrResuming = ref(false)
 const isStopping = ref(false)
@@ -148,6 +151,7 @@ onUnmounted(() => {
 
     <div class="flex items-center gap-1">
       <Button
+        v-if="hasPermission(Permission.TIME_LOG_MANAGE)"
         variant="ghost"
         size="icon-sm"
         :disabled="isPausingOrResuming"
@@ -158,6 +162,7 @@ onUnmounted(() => {
         <Pause v-else />
       </Button>
       <Button
+        v-if="hasPermission(Permission.TIME_LOG_MANAGE)"
         variant="ghost"
         size="icon-sm"
         :disabled="isStopping"

@@ -5,7 +5,9 @@ import { toast } from 'vue-sonner'
 import { Users, Lock, Unlock, Loader2, UserPlus, UserMinus, LogOut, BarChart3 } from 'lucide-vue-next'
 import { projectService } from '@/services/project.service'
 import { teamService } from '@/services/team.service'
+import { usePermissions } from '@/composables/usePermissions'
 import type { ProjectDetail } from '@/types/project.types'
+import { Permission } from '@/types/auth.types'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -27,6 +29,8 @@ import {
 const route = useRoute()
 const projectId = route.params.id as string
 
+const { hasPermission } = usePermissions()
+
 const project = ref<ProjectDetail | null>(null)
 const isLoading = ref(false)
 const isUpdatingStatus = ref(false)
@@ -37,12 +41,6 @@ const showRemoveDialog = ref(false)
 const memberToRemove = ref<{ userId: string; username: string } | null>(null)
 const isRequestingLeave = ref(false)
 const hasRequestedLeave = ref(false)
-
-const isPm = computed(() =>
-  project.value?.members.some(
-    (member) => member.role === 'pm' && member.userId === project.value?.ownerId,
-  ),
-)
 
 const isClosed = computed(() => project.value?.status === 'closed')
 
@@ -161,41 +159,41 @@ onMounted(fetchProject)
         </div>
 
         <div class="flex shrink-0 items-center gap-1.5">
-          <!-- PM controls -->
-          <template v-if="isPm">
-            <router-link :to="`/projects/${projectId}/dashboard`">
-              <Button variant="outline" size="sm">
-                <BarChart3 />
-                Dashboard
-              </Button>
-            </router-link>
-            <Button
-              v-if="isClosed"
-              variant="outline"
-              size="sm"
-              :disabled="isUpdatingStatus"
-              @click="handleReopenProject"
-            >
-              <Loader2 v-if="isUpdatingStatus" class="animate-spin" />
-              <Unlock v-else />
-              Reopen
+          <!-- Dashboard link (all roles with permission) -->
+          <router-link v-if="hasPermission(Permission.DASHBOARD_READ)" :to="`/projects/${projectId}/dashboard`">
+            <Button variant="outline" size="sm">
+              <BarChart3 />
+              Dashboard
             </Button>
-            <Button
-              v-else
-              variant="outline"
-              size="sm"
-              :disabled="isUpdatingStatus"
-              @click="showCloseDialog = true"
-            >
-              <Loader2 v-if="isUpdatingStatus" class="animate-spin" />
-              <Lock v-else />
-              Close
-            </Button>
-          </template>
+          </router-link>
 
-          <!-- Member: request to leave -->
+          <!-- Close/Reopen controls -->
           <Button
-            v-if="!isPm"
+            v-if="isClosed && hasPermission(Permission.PROJECT_REOPEN)"
+            variant="outline"
+            size="sm"
+            :disabled="isUpdatingStatus"
+            @click="handleReopenProject"
+          >
+            <Loader2 v-if="isUpdatingStatus" class="animate-spin" />
+            <Unlock v-else />
+            Reopen
+          </Button>
+          <Button
+            v-if="!isClosed && hasPermission(Permission.PROJECT_CLOSE)"
+            variant="outline"
+            size="sm"
+            :disabled="isUpdatingStatus"
+            @click="showCloseDialog = true"
+          >
+            <Loader2 v-if="isUpdatingStatus" class="animate-spin" />
+            <Lock v-else />
+            Close
+          </Button>
+
+          <!-- Request to leave -->
+          <Button
+            v-if="hasPermission(Permission.LEAVE_REQUEST_CREATE)"
             variant="outline"
             size="sm"
             :disabled="isRequestingLeave || hasRequestedLeave"
@@ -208,9 +206,9 @@ onMounted(fetchProject)
         </div>
       </div>
 
-      <!-- Leave requests (PM only) -->
+      <!-- Leave requests -->
       <LeaveRequestList
-        v-if="isPm"
+        v-if="hasPermission(Permission.LEAVE_REQUEST_LIST)"
         :project-id="projectId"
         @updated="fetchProject"
       />
@@ -223,7 +221,7 @@ onMounted(fetchProject)
             Members ({{ project.members.length }})
           </h2>
           <Button
-            v-if="isPm && !isClosed"
+            v-if="!isClosed && hasPermission(Permission.MEMBER_ADD)"
             variant="outline"
             size="sm"
             @click="showAddMemberDialog = true"
@@ -247,7 +245,7 @@ onMounted(fetchProject)
                   </Badge>
                 </div>
                 <Button
-                  v-if="isPm && member.role !== 'pm'"
+                  v-if="member.role !== 'pm' && hasPermission(Permission.MEMBER_REMOVE)"
                   variant="ghost"
                   size="icon-sm"
                   :disabled="removingMemberId === member.userId"
@@ -266,7 +264,6 @@ onMounted(fetchProject)
       <ProjectTaskList
         :project-id="projectId"
         :members="project.members"
-        :is-pm="!!isPm"
         :is-closed="!!isClosed"
       />
     </template>

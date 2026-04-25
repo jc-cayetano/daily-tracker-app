@@ -6,11 +6,18 @@ import AppLayout from '@/components/layout/AppLayout.vue'
 
 const route = useRoute()
 const router = useRouter()
-const isReady = ref(false)
+const isReady = ref<boolean>(false)
 
 const isAuthPage = computed(() => route.path === '/login' || route.path === '/timer-overlay')
 
-onMounted(async () => {
+/**
+ * Kindly remember this po:
+ *
+ * This delays the rendering until the router has completed its initial navigation.
+ * This includes the async auth guard (token check).
+ * Without this, the app flickers between login and dashboard while the guard resolves.
+ */
+onMounted(async (): Promise<void> => {
   await router.isReady()
   isReady.value = true
 })

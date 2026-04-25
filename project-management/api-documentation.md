@@ -8,6 +8,26 @@ All endpoints except `POST /auth/login` require a Bearer token in the `Authoriza
 Authorization: Bearer <token>
 ```
 
+## Authorization
+
+The API uses Attribute-Based Access Control (ABAC) with three global roles:
+
+| Role | Description |
+| --- | --- |
+| `admin` | System administrator. Manages users. Read-only access to projects and dashboards. |
+| `project_manager` | Creates/manages projects, invites members, creates/assigns tasks, tracks time. |
+| `team_member` | Joins projects, creates self-assigned tasks, tracks time, views dashboards. |
+
+Each endpoint requires specific permissions in `resource:action` format. Requests without the required permission return `403 Forbidden`:
+
+```json
+{
+  "statusCode": 403,
+  "message": "Insufficient permissions",
+  "error": "Forbidden"
+}
+```
+
 ---
 
 ## Auth
@@ -15,6 +35,8 @@ Authorization: Bearer <token>
 ### POST /auth/login
 
 Authenticate user and return a JWT token.
+
+**Permission:** Public (no auth required)
 
 **Request Body:**
 
@@ -36,11 +58,7 @@ Authenticate user and return a JWT token.
 
 ```json
 {
-  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6...",
-  "user": {
-    "id": "uuid",
-    "username": "admin"
-  }
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6..."
 }
 ```
 
@@ -58,22 +76,213 @@ Authenticate user and return a JWT token.
 
 ### GET /auth/me
 
-Get the current authenticated user's profile. Useful for session restore on app relaunch.
+Get current user identity and permissions. Used after login and on app relaunch to restore session.
+
+**Permission:** `auth:profile` (all roles)
 
 **Responses:**
 
-| Status | Description  |
-| ------ | ------------ |
-| 200    | User profile |
+| Status | Description                    |
+| ------ | ------------------------------ |
+| 200    | User identity with permissions |
 
 **200 Response:**
 
 ```json
 {
   "id": "uuid",
-  "username": "admin"
+  "username": "admin",
+  "role": "admin",
+  "permissions": [
+    "user:manage",
+    "user:search",
+    "auth:profile",
+    "project:read",
+    "task:read",
+    "member:list",
+    "dashboard:read"
+  ]
 }
 ```
+
+---
+
+## Users
+
+### POST /users
+
+Create a new user account.
+
+**Permission:** `user:manage` (admin only)
+
+**Request Body:**
+
+```json
+{
+  "username": "string",
+  "password": "string (min 6 chars)",
+  "role": "admin | project_manager | team_member"
+}
+```
+
+**Responses:**
+
+| Status | Description            |
+| ------ | ---------------------- |
+| 201    | User created           |
+| 409    | Username already exists |
+
+**201 Response:**
+
+```json
+{
+  "id": "uuid",
+  "username": "newuser",
+  "role": "team_member",
+  "createdAt": "2026-04-24T00:00:00.000Z"
+}
+```
+
+---
+
+### GET /users
+
+Search users by username, or list all users (admin).
+
+**Permission:** `user:search` (all roles)
+
+**Query Parameters:**
+
+| Name   | Type   | Required | Description           |
+| ------ | ------ | -------- | --------------------- |
+| search | string | No       | Username search query |
+
+**Responses:**
+
+| Status | Description    |
+| ------ | -------------- |
+| 200    | List of users  |
+
+**200 Response (with search):**
+
+```json
+[
+  {
+    "id": "uuid",
+    "username": "admin"
+  }
+]
+```
+
+**200 Response (without search, admin only):**
+
+```json
+[
+  {
+    "id": "uuid",
+    "username": "admin",
+    "role": "admin",
+    "createdAt": "2026-04-24T00:00:00.000Z"
+  }
+]
+```
+
+---
+
+### GET /users/:id
+
+Get a single user's details.
+
+**Permission:** `user:manage` (admin only)
+
+**Path Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| id   | uuid | User ID     |
+
+**Responses:**
+
+| Status | Description    |
+| ------ | -------------- |
+| 200    | User details   |
+| 404    | User not found |
+
+**200 Response:**
+
+```json
+{
+  "id": "uuid",
+  "username": "john",
+  "role": "project_manager",
+  "createdAt": "2026-04-24T00:00:00.000Z"
+}
+```
+
+---
+
+### PATCH /users/:id
+
+Update a user's username, password, or role.
+
+**Permission:** `user:manage` (admin only)
+
+**Path Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| id   | uuid | User ID     |
+
+**Request Body:**
+
+```json
+{
+  "username": "string (optional)",
+  "password": "string (optional, min 6 chars)",
+  "role": "admin | project_manager | team_member (optional)"
+}
+```
+
+**Responses:**
+
+| Status | Description             |
+| ------ | ----------------------- |
+| 200    | User updated            |
+| 404    | User not found          |
+| 409    | Username already exists |
+
+**200 Response:**
+
+```json
+{
+  "id": "uuid",
+  "username": "updateduser",
+  "role": "project_manager",
+  "createdAt": "2026-04-24T00:00:00.000Z"
+}
+```
+
+---
+
+### DELETE /users/:id
+
+Delete a user account. Admin cannot delete themselves.
+
+**Permission:** `user:manage` (admin only)
+
+**Path Parameters:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| id   | uuid | User ID     |
+
+**Responses:**
+
+| Status | Description                  |
+| ------ | ---------------------------- |
+| 204    | User deleted                 |
+| 403    | Cannot delete own account    |
+| 404    | User not found               |
 
 ---
 
@@ -81,7 +290,9 @@ Get the current authenticated user's profile. Useful for session restore on app 
 
 ### POST /tasks
 
-Create a new task. Duplicate names per user are not allowed.
+Create a new personal task. Duplicate names per user are not allowed.
+
+**Permission:** `task:create` (project_manager, team_member)
 
 **Request Body:**
 
@@ -93,10 +304,10 @@ Create a new task. Duplicate names per user are not allowed.
 
 **Responses:**
 
-| Status | Description      |
-| ------ | ---------------- |
-| 201    | Task created     |
-| 409    | Duplicate name   |
+| Status | Description    |
+| ------ | -------------- |
+| 201    | Task created   |
+| 409    | Duplicate name |
 
 **201 Response:**
 
@@ -109,26 +320,18 @@ Create a new task. Duplicate names per user are not allowed.
 }
 ```
 
-**409 Response:**
-
-```json
-{
-  "statusCode": 409,
-  "message": "Task with this name already exists",
-  "error": "Conflict"
-}
-```
-
 ---
 
 ### GET /tasks
 
-List tasks, optionally filtered by status.
+List personal tasks, optionally filtered by status.
+
+**Permission:** `task:read` (all roles)
 
 **Query Parameters:**
 
-| Name   | Type   | Required | Values              |
-| ------ | ------ | -------- | ------------------- |
+| Name   | Type   | Required | Values               |
+| ------ | ------ | -------- | -------------------- |
 | status | string | No       | `active`, `archived` |
 
 **Responses:**
@@ -154,7 +357,9 @@ List tasks, optionally filtered by status.
 
 ### PATCH /tasks/:id/archive
 
-Archive a task by setting its status to `archived`.
+Archive a task.
+
+**Permission:** `task:archive` (project_manager, team_member)
 
 **Path Parameters:**
 
@@ -184,7 +389,9 @@ Archive a task by setting its status to `archived`.
 
 ### PATCH /tasks/:id/restore
 
-Restore an archived task by setting its status back to `active`.
+Restore an archived task.
+
+**Permission:** `task:restore` (project_manager, team_member)
 
 **Path Parameters:**
 
@@ -194,11 +401,11 @@ Restore an archived task by setting its status back to `active`.
 
 **Responses:**
 
-| Status | Description           |
-| ------ | --------------------- |
-| 200    | Task restored         |
+| Status | Description            |
+| ------ | ---------------------- |
+| 200    | Task restored          |
 | 400    | Task is already active |
-| 404    | Task not found        |
+| 404    | Task not found         |
 
 **200 Response:**
 
@@ -219,6 +426,8 @@ Restore an archived task by setting its status back to `active`.
 
 Start a new time log session. Only one active session per user is allowed.
 
+**Permission:** `time-log:create` (project_manager, team_member)
+
 **Request Body:**
 
 ```json
@@ -229,11 +438,11 @@ Start a new time log session. Only one active session per user is allowed.
 
 **Responses:**
 
-| Status | Description                    |
-| ------ | ------------------------------ |
-| 201    | Session started                |
-| 400    | Task in a closed project       |
-| 409    | Active session already exists  |
+| Status | Description                   |
+| ------ | ----------------------------- |
+| 201    | Session started               |
+| 400    | Task in a closed project      |
+| 409    | Active session already exists |
 
 **201 Response:**
 
@@ -252,6 +461,8 @@ Start a new time log session. Only one active session per user is allowed.
 
 Pause the active running session.
 
+**Permission:** `time-log:manage` (project_manager, team_member)
+
 **Path Parameters:**
 
 | Name | Type | Description |
@@ -260,9 +471,9 @@ Pause the active running session.
 
 **Responses:**
 
-| Status | Description          |
-| ------ | -------------------- |
-| 200    | Session paused       |
+| Status | Description            |
+| ------ | ---------------------- |
+| 200    | Session paused         |
 | 400    | Session is not running |
 
 **200 Response:**
@@ -285,6 +496,8 @@ Pause the active running session.
 ### PATCH /time-logs/:id/resume
 
 Resume a paused session.
+
+**Permission:** `time-log:manage` (project_manager, team_member)
 
 **Path Parameters:**
 
@@ -320,6 +533,8 @@ Resume a paused session.
 
 Stop and finalize the session. Calculates duration in seconds.
 
+**Permission:** `time-log:manage` (project_manager, team_member)
+
 **Path Parameters:**
 
 | Name | Type | Description |
@@ -328,9 +543,9 @@ Stop and finalize the session. Calculates duration in seconds.
 
 **Responses:**
 
-| Status | Description                |
-| ------ | -------------------------- |
-| 200    | Session stopped            |
+| Status | Description                  |
+| ------ | ---------------------------- |
+| 200    | Session stopped              |
 | 400    | Session is already completed |
 
 **200 Response:**
@@ -353,6 +568,8 @@ Stop and finalize the session. Calculates duration in seconds.
 ### PATCH /time-logs/:id
 
 Add or update a session description. Only completed sessions are allowed.
+
+**Permission:** `time-log:manage` (project_manager, team_member)
 
 **Path Parameters:**
 
@@ -396,11 +613,13 @@ Add or update a session description. Only completed sessions are allowed.
 
 Get the current active (running or paused) session, or null if none exists.
 
+**Permission:** `time-log:read` (project_manager, team_member)
+
 **Responses:**
 
-| Status | Description              |
-| ------ | ------------------------ |
-| 200    | Active session or null   |
+| Status | Description            |
+| ------ | ---------------------- |
+| 200    | Active session or null |
 
 **200 Response (active session):**
 
@@ -435,7 +654,9 @@ null
 
 ### GET /daily-summary
 
-Get daily productivity summary for a given date.
+Get daily productivity summary for a given date, grouped by project.
+
+**Permission:** `daily-summary:read` (project_manager, team_member)
 
 **Query Parameters:**
 
@@ -522,6 +743,8 @@ Get daily productivity summary for a given date.
 
 Create a new project. The authenticated user becomes the PM/owner.
 
+**Permission:** `project:create` (project_manager)
+
 **Request Body:**
 
 ```json
@@ -554,7 +777,9 @@ Create a new project. The authenticated user becomes the PM/owner.
 
 ### GET /projects
 
-List all projects the authenticated user is part of (as PM or Member).
+List all projects the authenticated user is part of. Admin sees all projects.
+
+**Permission:** `project:read` (all roles)
 
 **Responses:**
 
@@ -581,7 +806,9 @@ List all projects the authenticated user is part of (as PM or Member).
 
 ### GET /projects/:id
 
-Get full project details including members. Requires project membership.
+Get full project details including members. Requires project membership (admin can view any).
+
+**Permission:** `project:read` (all roles)
 
 **Path Parameters:**
 
@@ -591,9 +818,9 @@ Get full project details including members. Requires project membership.
 
 **Responses:**
 
-| Status | Description      |
-| ------ | ---------------- |
-| 200    | Project details  |
+| Status | Description       |
+| ------ | ----------------- |
+| 200    | Project details   |
 | 404    | Project not found |
 
 **200 Response:**
@@ -622,7 +849,9 @@ Get full project details including members. Requires project membership.
 
 ### PATCH /projects/:id/close
 
-Close a project, making it read-only. PM only.
+Close a project, making it read-only. Contextual: must be PM of that project.
+
+**Permission:** `project:close` (project_manager)
 
 **Path Parameters:**
 
@@ -651,7 +880,9 @@ Close a project, making it read-only. PM only.
 
 ### PATCH /projects/:id/reopen
 
-Reopen a closed project. PM only.
+Reopen a closed project. Contextual: must be PM of that project.
+
+**Permission:** `project:reopen` (project_manager)
 
 **Path Parameters:**
 
@@ -678,42 +909,13 @@ Reopen a closed project. PM only.
 
 ---
 
-## Users
-
-### GET /users
-
-Search users by username. Used by PMs to find users to add to projects.
-
-**Query Parameters:**
-
-| Name   | Type   | Required | Description              |
-| ------ | ------ | -------- | ------------------------ |
-| search | string | Yes      | Username search query    |
-
-**Responses:**
-
-| Status | Description           |
-| ------ | --------------------- |
-| 200    | List of matching users |
-
-**200 Response:**
-
-```json
-[
-  {
-    "id": "uuid",
-    "username": "admin"
-  }
-]
-```
-
----
-
 ## Project Members
 
 ### POST /projects/:projectId/members
 
-Add a user as a member to the project. PM only.
+Add a user as a member to the project. Contextual: must be PM of that project.
+
+**Permission:** `member:add` (project_manager)
 
 **Path Parameters:**
 
@@ -752,28 +954,32 @@ Add a user as a member to the project. PM only.
 
 ### DELETE /projects/:projectId/members/:userId
 
-Remove a member from the project. PM only. Cannot remove the PM.
+Remove a member from the project. Cannot remove the PM. Contextual: must be PM of that project.
+
+**Permission:** `member:remove` (project_manager)
 
 **Path Parameters:**
 
-| Name      | Type | Description    |
-| --------- | ---- | -------------- |
-| projectId | uuid | Project ID     |
+| Name      | Type | Description       |
+| --------- | ---- | ----------------- |
+| projectId | uuid | Project ID        |
 | userId    | uuid | User ID to remove |
 
 **Responses:**
 
-| Status | Description                    |
-| ------ | ------------------------------ |
-| 204    | Member removed                 |
-| 403    | Not a PM or cannot remove PM   |
-| 404    | Member not found               |
+| Status | Description                  |
+| ------ | ---------------------------- |
+| 204    | Member removed               |
+| 403    | Not a PM or cannot remove PM |
+| 404    | Member not found             |
 
 ---
 
 ### GET /projects/:projectId/members
 
-List all members of a project. Requires project membership.
+List all members of a project. Requires project membership (admin can view any).
+
+**Permission:** `member:list` (all roles)
 
 **Path Parameters:**
 
@@ -807,6 +1013,8 @@ List all members of a project. Requires project membership.
 
 Request to leave a project. PM cannot request to leave.
 
+**Permission:** `leave-request:create` (team_member)
+
 **Path Parameters:**
 
 | Name      | Type | Description |
@@ -815,11 +1023,11 @@ Request to leave a project. PM cannot request to leave.
 
 **Responses:**
 
-| Status | Description                       |
-| ------ | --------------------------------- |
-| 201    | Leave request created             |
-| 403    | PM cannot request to leave        |
-| 409    | Pending request already exists    |
+| Status | Description                    |
+| ------ | ------------------------------ |
+| 201    | Leave request created          |
+| 403    | PM cannot request to leave     |
+| 409    | Pending request already exists |
 
 **201 Response:**
 
@@ -837,7 +1045,9 @@ Request to leave a project. PM cannot request to leave.
 
 ### GET /projects/:projectId/leave-requests
 
-List pending leave requests. PM only.
+List pending leave requests. Contextual: must be PM of that project.
+
+**Permission:** `leave-request:list` (project_manager)
 
 **Path Parameters:**
 
@@ -870,7 +1080,9 @@ List pending leave requests. PM only.
 
 ### PATCH /projects/:projectId/leave-requests/:requestId
 
-Approve or reject a leave request. PM only. Approving removes the member's access but preserves their data.
+Approve or reject a leave request. Approving removes the member's access but preserves their data. Contextual: must be PM of that project.
+
+**Permission:** `leave-request:manage` (project_manager)
 
 **Path Parameters:**
 
@@ -889,11 +1101,11 @@ Approve or reject a leave request. PM only. Approving removes the member's acces
 
 **Responses:**
 
-| Status | Description              |
-| ------ | ------------------------ |
-| 200    | Leave request updated    |
-| 403    | Not a PM                 |
-| 404    | Leave request not found  |
+| Status | Description             |
+| ------ | ----------------------- |
+| 200    | Leave request updated   |
+| 403    | Not a PM                |
+| 404    | Leave request not found |
 
 **200 Response:**
 
@@ -910,7 +1122,9 @@ Approve or reject a leave request. PM only. Approving removes the member's acces
 
 ### POST /projects/:projectId/tasks
 
-Create a task within a project. PM can assign to any member; members can only self-assign.
+Create a task within a project. PM can assign to any member; team members can only self-assign.
+
+**Permission:** `task:create` (project_manager, team_member)
 
 **Path Parameters:**
 
@@ -929,12 +1143,12 @@ Create a task within a project. PM can assign to any member; members can only se
 
 **Responses:**
 
-| Status | Description                      |
-| ------ | -------------------------------- |
-| 201    | Task created                     |
-| 400    | Project is closed                |
-| 403    | Members can only self-assign     |
-| 409    | Duplicate task name in project   |
+| Status | Description                    |
+| ------ | ------------------------------ |
+| 201    | Task created                   |
+| 400    | Project is closed              |
+| 403    | Members can only self-assign   |
+| 409    | Duplicate task name in project |
 
 **201 Response:**
 
@@ -954,6 +1168,8 @@ Create a task within a project. PM can assign to any member; members can only se
 ### GET /projects/:projectId/tasks
 
 List all tasks in a project with assignee info, status, and activity indicators.
+
+**Permission:** `task:read` (all roles)
 
 **Path Parameters:**
 
@@ -989,7 +1205,9 @@ List all tasks in a project with assignee info, status, and activity indicators.
 
 ### PATCH /projects/:projectId/tasks/:taskId/assign
 
-Assign or reassign a task to a project member. PM only.
+Assign or reassign a task to a project member. Contextual: must be PM of that project.
+
+**Permission:** `task:assign` (project_manager)
 
 **Path Parameters:**
 
@@ -1008,12 +1226,12 @@ Assign or reassign a task to a project member. PM only.
 
 **Responses:**
 
-| Status | Description        |
-| ------ | ------------------ |
-| 200    | Task assigned      |
-| 400    | Project is closed  |
-| 403    | Not a PM           |
-| 404    | Task not found     |
+| Status | Description       |
+| ------ | ----------------- |
+| 200    | Task assigned     |
+| 400    | Project is closed |
+| 403    | Not a PM          |
+| 404    | Task not found    |
 
 **200 Response:**
 
@@ -1029,6 +1247,8 @@ Assign or reassign a task to a project member. PM only.
 ### PATCH /projects/:projectId/tasks/:taskId/archive
 
 Archive a task within a project.
+
+**Permission:** `task:archive` (project_manager, team_member)
 
 **Path Parameters:**
 
@@ -1060,7 +1280,9 @@ Archive a task within a project.
 
 ### GET /projects/:projectId/dashboard
 
-Get PM project monitoring dashboard with team activity. PM only. Defaults to current week if no date range provided.
+Get project monitoring dashboard with team activity. Defaults to current week if no date range provided.
+
+**Permission:** `dashboard:read` (all roles, admin can view any project)
 
 **Path Parameters:**
 
@@ -1070,8 +1292,8 @@ Get PM project monitoring dashboard with team activity. PM only. Defaults to cur
 
 **Query Parameters:**
 
-| Name | Type   | Required | Description          |
-| ---- | ------ | -------- | -------------------- |
+| Name | Type   | Required | Description           |
+| ---- | ------ | -------- | --------------------- |
 | from | string | No       | Start date YYYY-MM-DD |
 | to   | string | No       | End date YYYY-MM-DD   |
 

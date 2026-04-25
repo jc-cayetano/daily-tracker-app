@@ -3,8 +3,6 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { Eye, EyeOff, Loader2 } from 'lucide-vue-next'
-import { authService } from '@/services/auth.service'
-import { tokenStorage } from '@/lib/token-storage'
 import { useAuth } from '@/composables/useAuth'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -12,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 
 const router = useRouter()
-const { setUser } = useAuth()
+const { login } = useAuth()
 
 const username = ref('')
 const password = ref('')
@@ -27,14 +25,7 @@ async function handleLogin() {
 
   isSubmitting.value = true
   try {
-    const loginResponse = await authService.login({
-      username: username.value,
-      password: password.value,
-    })
-
-    await tokenStorage.set(loginResponse.token)
-    await tokenStorage.setUser(loginResponse.user)
-    setUser(loginResponse.user)
+    await login({ username: username.value, password: password.value })
     toast.success('Login successful')
     router.push('/')
   } catch (loginError) {

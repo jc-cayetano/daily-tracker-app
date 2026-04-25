@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { toast } from 'vue-sonner'
 import { Plus, Play, Archive, Loader2, UserCheck, Activity } from 'lucide-vue-next'
 import { projectTaskService } from '@/services/project-task.service'
 import { useTimer } from '@/composables/useTimer'
+import { usePermissions } from '@/composables/usePermissions'
+import { useAuth } from '@/composables/useAuth'
 import type { ProjectTask, ProjectMember } from '@/types/project.types'
+import { Permission } from '@/types/auth.types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -28,11 +31,24 @@ import {
 const props = defineProps<{
   projectId: string
   members: ProjectMember[]
-  isPm: boolean
   isClosed: boolean
 }>()
 
 const { isActive, taskName: activeTaskName, stopTimer, startTimer } = useTimer()
+const { hasPermission } = usePermissions()
+const { currentUser } = useAuth()
+
+const otherMembers = computed<ProjectMember[]>(() =>
+  props.members.filter((member) => member.userId !== currentUser.value?.id),
+)
+
+function isOwnTask(task: ProjectTask): boolean {
+  return task.assignee?.id === currentUser.value?.id
+}
+
+function canActOnTask(task: ProjectTask): boolean {
+  return hasPermission(Permission.TASK_ASSIGN) || isOwnTask(task)
+}
 
 const tasks = ref<ProjectTask[]>([])
 const isLoading = ref(false)
@@ -179,7 +195,7 @@ onMounted(fetchTasks)
         Tasks
       </h2>
       <Button
-        v-if="!showCreateForm && !isClosed"
+        v-if="!showCreateForm && !isClosed && hasPermission(Permission.TASK_CREATE)"
         variant="outline"
         size="sm"
         @click="showCreateForm = true"
@@ -203,12 +219,12 @@ onMounted(fetchTasks)
               autofocus
             />
           </div>
-          <div v-if="isPm" class="space-y-1.5">
+          <div v-if="hasPermission(Permission.TASK_ASSIGN)" class="space-y-1.5">
             <Label for="task-assignee" class="text-xs">Assign to (optional)</Label>
-            <NativeSelect id="task-assignee" v-model="newTaskAssigneeId" class="h-8 text-sm">
+            <NativeSelect id="task-assignee" v-model="newTaskAssigneeId" class="text-sm">
               <NativeSelectOption value="">Self</NativeSelectOption>
               <NativeSelectOption
-                v-for="member in members"
+                v-for="member in otherMembers"
                 :key="member.userId"
                 :value="member.userId"
               >
@@ -269,9 +285,9 @@ onMounted(fetchTasks)
           <div v-if="!isClosed" class="flex shrink-0 items-center gap-0.5">
             <!-- Assign (PM only) -->
             <NativeSelect
-              v-if="isPm"
+              v-if="hasPermission(Permission.TASK_ASSIGN) && !task.isInProgress && !task.sessionCount"
               :model-value="task.assignee?.id ?? ''"
-              class="h-7 w-28 text-xs"
+              class="w-28 text-xs"
               :disabled="assigningTaskId === task.id"
               @update:model-value="(value: string) => handleAssignTask(task, value)"
             >
@@ -287,6 +303,7 @@ onMounted(fetchTasks)
 
             <!-- Start timer -->
             <Button
+              v-if="hasPermission(Permission.TIME_LOG_CREATE) && isOwnTask(task)"
               variant="ghost"
               size="icon-sm"
               :disabled="startingTaskId === task.id"
@@ -298,6 +315,7 @@ onMounted(fetchTasks)
 
             <!-- Archive -->
             <Button
+              v-if="hasPermission(Permission.TASK_ARCHIVE) && canActOnTask(task)"
               variant="ghost"
               size="icon-sm"
               @click="handleArchiveTask(task)"

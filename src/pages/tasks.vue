@@ -5,8 +5,10 @@ import { Plus, Play, Archive, ArchiveRestore, Loader2, ChevronDown, ChevronUp } 
 import { taskService } from '@/services/task.service'
 import { dailySummaryService } from '@/services/daily-summary.service'
 import { useTimer } from '@/composables/useTimer'
+import { usePermissions } from '@/composables/usePermissions'
 import type { Task } from '@/types/task.types'
 import type { DailySummarySession } from '@/types/daily-summary.types'
+import { Permission } from '@/types/auth.types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
@@ -22,6 +24,7 @@ import {
 } from '@/components/ui/alert-dialog'
 
 const { isActive, taskName: activeTaskName, stopTimer, startTimer } = useTimer()
+const { hasPermission } = usePermissions()
 
 const tasks = ref<Task[]>([])
 const taskSessions = ref<Record<string, DailySummarySession[]>>({})
@@ -231,7 +234,7 @@ onMounted(fetchTasks)
           </button>
         </div>
       </div>
-      <Button v-if="!showCreateForm && isActiveView" size="sm" @click="showCreateForm = true">
+      <Button v-if="!showCreateForm && isActiveView && hasPermission(Permission.TASK_CREATE)" size="sm" @click="showCreateForm = true">
         <Plus />
         Create Task
       </Button>
@@ -302,6 +305,7 @@ onMounted(fetchTasks)
             <!-- Active view actions -->
             <template v-if="isActiveView">
               <Button
+                v-if="hasPermission(Permission.TIME_LOG_CREATE)"
                 variant="ghost"
                 size="icon-sm"
                 :disabled="startingTaskId === task.id"
@@ -311,6 +315,7 @@ onMounted(fetchTasks)
                 <Play v-else />
               </Button>
               <Button
+                v-if="hasPermission(Permission.TASK_ARCHIVE)"
                 variant="ghost"
                 size="icon-sm"
                 @click="handleArchiveTask(task)"
@@ -321,7 +326,7 @@ onMounted(fetchTasks)
 
             <!-- Archived view: restore -->
             <Button
-              v-else
+              v-else-if="hasPermission(Permission.TASK_RESTORE)"
               variant="ghost"
               size="sm"
               :disabled="restoringTaskId === task.id"

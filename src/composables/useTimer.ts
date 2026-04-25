@@ -1,5 +1,6 @@
 import { ref, computed, onUnmounted } from 'vue'
 import { timeLogService } from '@/services/time-log.service'
+import { onAppReset } from '@/lib/app-reset'
 import type { ActiveTimeLog } from '@/types/time-log.types'
 
 const activeTimeLog = ref<ActiveTimeLog | null>(null)
@@ -98,11 +99,13 @@ export function useTimer() {
     return completedTimeLog
   }
 
-  function clearTimer() {
+  function clearTimer(): void {
     activeTimeLog.value = null
     elapsedSeconds.value = 0
     stopTicking()
   }
+
+  onAppReset(clearTimer)
 
   onUnmounted(() => {
     // Only stop the interval for cleanup, don't clear state (it's shared)

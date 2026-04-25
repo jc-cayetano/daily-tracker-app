@@ -14,21 +14,15 @@ async function getStore() {
   return storeInstance
 }
 
-export const tokenStorage = {
-  async get(): Promise<string | null> {
+export const authStorage = {
+  async getToken(): Promise<string | null> {
     const store = await getStore()
     return store.get<string>(TOKEN_KEY)
   },
 
-  async set(token: string): Promise<void> {
+  async setToken(token: string): Promise<void> {
     const store = await getStore()
     await store.set(TOKEN_KEY, token)
-  },
-
-  async remove(): Promise<void> {
-    const store = await getStore()
-    await store.delete(TOKEN_KEY)
-    await store.delete(USER_KEY)
   },
 
   async getUser(): Promise<User | null> {
@@ -39,5 +33,12 @@ export const tokenStorage = {
   async setUser(user: User): Promise<void> {
     const store = await getStore()
     await store.set(USER_KEY, user)
+  },
+
+  async clear(): Promise<void> {
+    const store = await getStore()
+    await store.delete(TOKEN_KEY)
+    await store.delete(USER_KEY)
+    storeInstance = null
   },
 }

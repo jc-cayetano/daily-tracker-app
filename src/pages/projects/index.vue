@@ -3,12 +3,16 @@ import { ref, onMounted } from 'vue'
 import { toast } from 'vue-sonner'
 import { Plus, Users, Loader2 } from 'lucide-vue-next'
 import { projectService } from '@/services/project.service'
+import { usePermissions } from '@/composables/usePermissions'
 import type { ProjectListItem } from '@/types/project.types'
+import { Permission } from '@/types/auth.types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent } from '@/components/ui/card'
 import ProjectStatusBadge from '@/components/ProjectStatusBadge.vue'
+
+const { hasPermission } = usePermissions()
 
 const projects = ref<ProjectListItem[]>([])
 const isLoading = ref(false)
@@ -73,7 +77,7 @@ onMounted(fetchProjects)
     <!-- Header -->
     <div class="flex items-center justify-between">
       <h1 class="text-lg font-semibold">Projects</h1>
-      <Button v-if="!showCreateForm" size="sm" @click="showCreateForm = true">
+      <Button v-if="!showCreateForm && hasPermission(Permission.PROJECT_CREATE)" size="sm" @click="showCreateForm = true">
         <Plus />
         Create Project
       </Button>
